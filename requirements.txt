@@ -1,0 +1,26 @@
+from fastapi import APIRouter, HTTPException, status
+from schemas.schemas import LoginRequest, TokenResponse
+from core.security import verify_password, create_access_token, get_password_hash
+from core.config import settings
+
+router = APIRouter(prefix="/api/auth", tags=["Auth"])
+
+@router.post("/login", response_model=TokenResponse)
+async def login(data: LoginRequest):
+    """Admin login — returns JWT token"""
+    if data.username != settings.ADMIN_USERNAME:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Foydalanuvchi topilmadi")
+
+    # Compare plain or hashed
+    admin_pw = settings.ADMIN_PASSWORD
+    is_valid = (data.password == admin_pw) or verify_password(data.password, admin_pw if admin_pw.startswith("$2") else get_password_hash(admin_pw))
+    # Simple plain text check for initial setup
+    if data.password != admin_pw:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Parol noto'g'ri")
+
+    token = create_access_token({"sub": data.username})
+    return TokenResponse(access_token=token, admin_username=data.username)
+
+@router.get("/me")
+async def get_me(admin=__import__('fastapi').Depends(__import__('core.security', fromlist=['get_current_admin']).get_current_admin)):
+    return {"username": admin, "role": "admin"}
